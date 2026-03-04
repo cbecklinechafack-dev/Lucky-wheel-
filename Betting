@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Lucky Wheel Game</title>
+
+<style>
+body{
+    font-family:Segoe UI, sans-serif;
+    background:linear-gradient(135deg,#020617,#0f172a);
+    color:white;
+    text-align:center;
+    padding:20px;
+}
+.container{
+    max-width:600px;
+    margin:auto;
+    background:#111827;
+    padding:25px;
+    border-radius:20px;
+}
+#wheel{
+    width:260px;
+    height:260px;
+    border-radius:50%;
+    border:8px solid gold;
+    transition:transform 4s ease-out;
+}
+.wheel-box{
+    position:relative;
+    width:260px;
+    margin:30px auto;
+}
+.pointer{
+    position:absolute;
+    top:-25px;
+    left:50%;
+    transform:translateX(-50%);
+    font-size:45px;
+}
+button{
+    padding:14px 30px;
+    font-size:18px;
+    border:none;
+    border-radius:10px;
+    cursor:pointer;
+}
+#spinBtn{
+    background:#22c55e;
+    color:white;
+}
+#spinBtn:disabled{
+    background:gray;
+}
+input{
+    padding:12px;
+    width:80%;
+    text-align:center;
+    font-size:17px;
+    border-radius:8px;
+    border:none;
+}
+#message{
+    margin-top:15px;
+    font-size:20px;
+}
+#cashPopup{
+    position:fixed;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    background:linear-gradient(135deg,#22c55e,#065f46);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    font-size:40px;
+    z-index:999;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h2>🎡 Lucky Wheel 500FCFA Game</h2>
+
+<p>Spin Cost = 500 FCFA</p>
+
+<input type="number" id="balanceInput" placeholder="Enter starting balance">
+<br><br>
+<button onclick="startGame()">Start Game</button>
+
+<h3>Balance: <span id="balance">0</span> FCFA</h3>
+
+<div class="wheel-box">
+<div class="pointer">▼</div>
+<canvas id="wheel" width="260" height="260"></canvas>
+</div>
+
+<button id="spinBtn" onclick="spinWheel()" disabled>🎰 Spin Wheel</button>
+
+<div id="message"></div>
+</div>
+
+<div id="cashPopup">
+<div>💰 BIG WIN 💰</div>
+<div id="cashAmount"></div>
+<button onclick="closePopup()">Continue</button>
+</div>
+
+<script>
+
+// ================== CASINO LOGIC ==================
+
+const rewards = [
+    {amount:0, weight:40},
+    {amount:50, weight:20},
+    {amount:100, weight:15},
+    {amount:200, weight:10},
+    {amount:500, weight:8},
+    {amount:1000, weight:5},
+    {amount:5000, weight:1},
+    {amount:1000000, weight:0.1}
+];
+
+let balance = 0;
+let rotation = 0;
+const spinCost = 500;
+
+// ================== DRAW WHEEL ==================
+
+function drawWheel(){
+    const canvas = document.getElementById("wheel");
+    const ctx = canvas.getContext("2d");
+
+    const colors = ["#ef4444","#3b82f6","#22c55e","#f59e0b","#8b5cf6","#ec4899"];
+    const sections = rewards.length;
+    const angle = (Math.PI * 2)/sections;
+
+    ctx.clearRect(0,0,260,260);
+
+    for(let i=0;i<sections;i++){
+
+        ctx.beginPath();
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.moveTo(130,130);
+        ctx.arc(130,130,130,i*angle,(i+1)*angle);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(130,130);
+        ctx.rotate(i*angle + angle/2);
+        ctx.fillStyle="white";
+        ctx.font="12px Arial";
+        ctx.fillText(rewards[i].amount,60,5);
+        ctx.restore();
+    }
+}
+
+// ================== WEIGHTED RANDOM ==================
+
+function getWeightedReward(){
+    const totalWeight = rewards.reduce((sum,r)=>sum + r.weight,0);
+    let random = Math.random() * totalWeight;
+
+    for(let r of rewards){
+        if(random < r.weight){
+            return r.amount;
+        }
+        random -= r.weight;
+    }
+}
+
+// ================== START GAME ==================
+
+function startGame(){
+    let input = document.getElementById("balanceInput").value;
+
+    if(input === "" || Number(input) < spinCost){
+        alert("Minimum balance is 500 FCFA");
+        return;
+    }
+
+    balance = Number(input);
+    localStorage.setItem("balance", balance);
+
+    document.getElementById("balance").innerText = balance;
+    document.getElementById("spinBtn").disabled = false;
+}
+
+// ================== SPIN ==================
+
+function spinWheel(){
+
+    if(balance < spinCost){
+        alert("Not enough balance!");
+        return;
+    }
+
+    document.getElementById("spinBtn").disabled = true;
+
+    balance -= spinCost;
+    document.getElementById("balance").innerText = balance;
+
+    const reward = getWeightedReward();
+    const index = rewards.findIndex(r => r.amount === reward);
+
+    const degreePerSection = 360 / rewards.length;
+    const stopAt = 360 - (index * degreePerSection) - degreePerSection/2;
+
+    rotation += 360*5 + stopAt;
+
+    document.getElementById("wheel").style.transform =
+    "rotate("+rotation+"deg)";
+
+    setTimeout(()=>{
+
+        if(reward > 0){
+            balance += reward;
+            document.getElementById("message").innerText =
+            "🎉 You won "+reward+" FCFA!";
+        } else {
+            document.getElementById("message").innerText =
+            "😢 Try again!";
+        }
+
+        document.getElementById("balance").innerText = balance;
+        localStorage.setItem("balance", balance);
+
+        if(reward >= 5000){
+            showPopup(reward);
+        }
+
+        document.getElementById("spinBtn").disabled = false;
+
+    },4000);
+}
+
+// ================== POPUP ==================
+
+function showPopup(amount){
+    document.getElementById("cashAmount").innerText =
+    amount + " FCFA WON!";
+    document.getElementById("cashPopup").style.display="flex";
+}
+
+function closePopup(){
+    document.getElementById("cashPopup").style.display="none";
+}
+
+// Draw on load
+drawWheel();
+
+</script>
+
+</body>
+</html>
